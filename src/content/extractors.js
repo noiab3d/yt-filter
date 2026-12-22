@@ -11,27 +11,12 @@ import {
   SHORTS_VIEWS_TEXT,
   COLLECTION_THUMBNAIL,
   LIVE_BADGE,
+  GAME_CARD,
 } from './selectors.js';
 
 function warn(message, el) {
   console.warn(`[yt-filter] ${message}`, el);
 }
-
-const MS_PER_UNIT = {
-  segundo: 1000,
-  minuto: 60 * 1000,
-  hora: 60 * 60 * 1000,
-  dia: 24 * 60 * 60 * 1000,
-  semana: 7 * 24 * 60 * 60 * 1000,
-  mês: 30 * 24 * 60 * 60 * 1000, // aproximado, YouTube não dá granularidade exata
-  ano: 365 * 24 * 60 * 60 * 1000, // aproximado, idem
-};
-
-// PT e EN mapeiam para as mesmas chaves canónicas acima — evita duplicar
-// MS_PER_UNIT por idioma. Multiplicadores de views também são partilhados
-// (ver parseViewsText): "mil"/"mi" (PT) e "k"/"m" (EN) nunca colidem porque
-// "mil" é sempre tentado antes de "mi" no regex.
-const VIEWS_MULTIPLIERS = { mil: 1_000, mi: 1_000_000, k: 1_000, m: 1_000_000 };
 
 export function getVideoId(videoEl) {
   const link = videoEl.querySelector(VIDEO_LINK);
@@ -66,88 +51,78 @@ export function getDurationSeconds(videoEl) {
   return parseDurationText(badge.textContent);
 }
 
-// Formatos observados (2026-07-11, com sessão real, PT e EN): "500 visualizações",
-// "608 mil visualizações", "2,3 mi de visualizações" / "36 views", "1.4K views",
-// "33M views". O número em si já serve os dois idiomas ("," e "." são ambos aceites
-// como separador decimal) — só o sufixo multiplicador muda, por isso não precisa de
-// branch por idioma.
-export function parseViewsText(text) {
-  const normalized = text.replace(/ /g, ' ').trim();
-  const match = normalized.match(/^(\d+(?:[.,]\d+)?)\s*(mil|mi|k|m)?/i);
-  if (!match) return null;
+// Formatos: "608 mil visualizações", "1,7 milhões de visualizações", "1.4K views",
+// "7 million views", "4.1bn". Quando o valor é 1, o YouTube omite o número no aria-label
+// ("milhão de visualizações"). A ordem conta: os mais longos primeiro ("mil milhões"
+// antes de "mil", "mil" antes de "mi", "mi" antes de "m").
+const VIEWS_MULTIPLIERS = [
+  [/^(mil milhões|mil m|mm|bilh(ão|ões)|bi|billion|bn|b)\b/, 1_000_000_000],
+  [/^(mil|thousand|k)\b/, 1_000],
+  [/^(milh(ão|ões)|million|mi|m)(?!\p{L})/u, 1_000_000],
+];
 
-  const value = parseFloat(match[1].replace(',', '.'));
-  const multiplier = match[2]?.toLowerCase();
-  const factor = multiplier ? VIEWS_MULTIPLIERS[multiplier] : 1;
-  return Math.round(value * factor);
+export function parseViewsText(text) {
+  const normalized = text.replace(/\s+/g, ' ').trim().toLowerCase();
+  const number = normalized.match(/^\d+(?:[.,]\d+)?/)?.[0];
+  const rest = normalized.slice(number?.length ?? 0).trim();
+  const factor = VIEWS_MULTIPLIERS.find(([pattern]) => pattern.test(rest))?.[1];
+  if (!number) return /^mil/.test(rest) && factor ? factor : null;
+  return Math.round(parseFloat(number.replace(',', '.')) * (factor ?? 1));
 }
 
-// "mês" pluraliza de forma irregular ("meses", não "mêss"/"mess") — todas as outras
-// unidades (PT e EN) seguem o padrão regular (+s). Cada chave canónica mapeia para
-// os padrões de todos os idiomas suportados. Cada padrão testa a palavra da unidade
-// já isolada do número, depois de extraída pelo regex principal.
-const UNIT_PATTERNS = {
-  segundo: [/^segundos?$/, /^seconds?$/],
-  minuto: [/^minutos?$/, /^minutes?$/],
-  hora: [/^horas?$/, /^hours?$/],
-  dia: [/^dias?$/, /^days?$/],
-  semana: [/^semanas?$/, /^weeks?$/],
-  mês: [/^m[êe]s(es)?$/, /^months?$/],
-  ano: [/^anos?$/, /^years?$/],
-};
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
-// Dois formatos observados (2026-07-11, com sessão real): PT "há N unidade" ("há 1
-// ano", "há 3 dias") e EN "N unit ago" ("3 days ago", "9 months ago"). Nenhum dos
-// dois regexes está ancorado ao início — vídeos que foram lives (já terminadas) têm
-// um prefixo antes ("Transmitido há 1 mês" / "Streamed 1 month ago", confirmado nos
-// dados reais); ancorar ^ fazia este caso falhar silenciosamente, em PT também, não
-// só em EN. Tentamos os dois formatos sempre, sem depender de deteção de idioma — é
-// o texto real que decide, não parte se o idioma da UI não bater certo com o idioma
-// em que o YouTube decidiu mostrar esta página em concreto.
-const RELATIVE_DATE_REGEXES = [
-  /\bhá\s+(\d+)\s+(\S+)/, // PT
-  /(\d+)\s+(\S+)\s+ago\b/, // EN
+// Por extenso e abreviado, PT e EN ("19 hours", "19h", "2 sem.", "3mo"). Mês e ano são
+// aproximados — o YouTube não dá granularidade exata.
+const UNITS = [
+  [/^(segundos?|seg|seconds?|sec|s)$/, SECOND],
+  [/^(minutos?|minutes?|min|m)$/, MINUTE],
+  [/^(horas?|hours?|hr|h)$/, HOUR],
+  [/^(dias?|days?|d)$/, DAY],
+  [/^(semanas?|sem|weeks?|wk|w)$/, 7 * DAY],
+  [/^(m[êe]s(es)?|months?|mo)$/, 30 * DAY],
+  [/^(anos?|years?|yr|y)$/, 365 * DAY],
 ];
+
+// PT "há N unidade", EN "N unit ago". Não ancorados ao início: lives já terminadas têm um
+// prefixo ("Transmitido há 1 mês" / "Streamed 1 month ago"). Tentam-se sempre os dois —
+// quem decide é o texto da página, não o idioma da extensão.
+const RELATIVE_DATE_REGEXES = [/\bhá\s+(\d+)\s*(\p{L}+)/u, /(\d+)\s*(\p{L}+)\.?\s+ago\b/u];
 
 export function parseRelativeDateText(text, now = new Date()) {
   const normalized = text.trim().toLowerCase();
-
   for (const regex of RELATIVE_DATE_REGEXES) {
     const match = normalized.match(regex);
-    if (!match) continue;
-
-    const amount = Number(match[1]);
-    const unitText = match[2];
-    const unit = Object.keys(UNIT_PATTERNS).find((key) => UNIT_PATTERNS[key].some((pattern) => pattern.test(unitText)));
-    if (unit) return new Date(now.getTime() - amount * MS_PER_UNIT[unit]);
+    const unit = match && UNITS.find(([pattern]) => pattern.test(match[2]));
+    if (unit) return new Date(now.getTime() - Number(match[1]) * unit[1]);
   }
-
   return null;
 }
 
-// Mixes/playlists e outros cartões não-vídeo não têm esta linha (não há um único
-// "views + idade" para uma coleção de vídeos) — usado por extractVideoData() para
-// distinguir um vídeo normal de outro tipo de cartão, sem avisar.
+// Textos da linha de views/idade, ou null se o cartão não a tiver (anúncio, etc.). Há dois
+// layouts em circulação: o antigo tem o canal noutra linha ("7M views • 19 hours ago"); o
+// novo põe tudo na mesma ("Canal 7M 19h ago") e guarda o texto por extenso no aria-label,
+// que é por isso preferido. O nome do canal (um link) fica de fora — pode ter números.
 function getMetadataTexts(videoEl) {
-  const rows = videoEl.querySelectorAll(VIDEO_METADATA_ROW);
-  for (const row of rows) {
-    if (row.querySelector(VIDEO_METADATA_DELIMITER)) {
-      return [...row.querySelectorAll(VIDEO_METADATA_TEXT)].map((el) => el.textContent.trim());
-    }
+  for (const row of videoEl.querySelectorAll(VIDEO_METADATA_ROW)) {
+    if (!row.querySelector(VIDEO_METADATA_DELIMITER)) continue;
+    return [...row.querySelectorAll(VIDEO_METADATA_TEXT)]
+      .filter((el) => !el.querySelector('a'))
+      .map((el) => (el.getAttribute('aria-label') || el.textContent).trim());
   }
   return null;
 }
 
-export function getViews(videoEl) {
-  const texts = getMetadataTexts(videoEl);
-  if (!texts) return null;
-  return parseViewsText(texts[0]);
-}
-
-export function getPublishedAt(videoEl) {
-  const texts = getMetadataTexts(videoEl);
-  if (!texts || texts.length < 2) return null;
-  return parseRelativeDateText(texts[1]);
+// As views são o texto imediatamente antes da idade, em ambos os layouts.
+export function parseMetadataTexts(texts, now = new Date()) {
+  for (let i = texts.length - 1; i >= 0; i -= 1) {
+    const publishedAt = parseRelativeDateText(texts[i], now);
+    if (publishedAt) return { publishedAt, views: i > 0 ? parseViewsText(texts[i - 1]) : null };
+  }
+  return { publishedAt: null, views: null };
 }
 
 export function isShort(videoEl) {
@@ -175,6 +150,7 @@ function extractShortData(videoEl) {
     isShort: true,
     isCollection: false,
     isLive: false,
+    isGame: false,
   };
 }
 
@@ -199,6 +175,7 @@ function extractCollectionData(videoEl) {
     isShort: false,
     isCollection: true,
     isLive: false,
+    isGame: false,
   };
 }
 
@@ -214,6 +191,25 @@ function extractLiveData(videoEl) {
     isShort: false,
     isCollection: false,
     isLive: true,
+    isGame: false,
+  };
+}
+
+export function isGame(videoEl) {
+  return videoEl.querySelector(GAME_CARD) !== null;
+}
+
+function extractGameData() {
+  return {
+    id: null,
+    title: null,
+    durationSeconds: null,
+    views: null,
+    publishedAt: null,
+    isShort: false,
+    isCollection: false,
+    isLive: false,
+    isGame: true,
   };
 }
 
@@ -222,19 +218,21 @@ function extractLiveData(videoEl) {
 // de views/idade) — o resto do pipeline (filters.js, observer.js) ignora esses itens
 // por completo e nunca lhes mexe. A extensão não é um bloqueador de anúncios.
 export function extractVideoData(videoEl) {
+  if (isGame(videoEl)) return extractGameData();
   if (isShort(videoEl)) return extractShortData(videoEl);
   if (isCollection(videoEl)) return extractCollectionData(videoEl);
   if (isLive(videoEl)) return extractLiveData(videoEl);
-  if (!getMetadataTexts(videoEl)) return null;
+  const metadataTexts = getMetadataTexts(videoEl);
+  if (!metadataTexts) return null;
 
   return {
     id: getVideoId(videoEl),
     title: getTitle(videoEl),
     durationSeconds: getDurationSeconds(videoEl),
-    views: getViews(videoEl),
-    publishedAt: getPublishedAt(videoEl),
+    ...parseMetadataTexts(metadataTexts),
     isShort: false,
     isCollection: false,
     isLive: false,
+    isGame: false,
   };
 }

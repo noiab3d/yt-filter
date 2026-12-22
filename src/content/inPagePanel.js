@@ -11,6 +11,7 @@ const EDGE_MARGIN = 16;
 const PANEL_WIDTH = 320; // mantido sincronizado com o width de .ytf-panel-wrapper abaixo
 const PANEL_GAP = 8;
 const PANEL_MIN_HEIGHT = 160;
+const GRID_POLL_MS = 200;
 const HOVER_ZONE_PADDING = 32; // margem à volta do botão que também conta como "rato perto"
 
 // Fixo ao viewport (acompanha o scroll) — anexado diretamente ao body, não à
@@ -114,6 +115,7 @@ const HOST_STYLES = `
 
 let host = null;
 let cleanupHoverZone = null;
+let cleanupGridWidth = null;
 
 function computeTopOffset() {
   const chipBar = document.querySelector(CHIP_BAR);
@@ -123,11 +125,34 @@ function computeTopOffset() {
 
 // A grid de vídeos não ocupa a viewport inteira (há uma sidebar fixa à
 // esquerda) — usamos os limites reais da grid para o íman, para o botão
-// nunca ficar preso em cima da sidebar. Sem grid encontrada (raro, só nos
-// primeiros instantes da página), cai para os limites da viewport.
+// nunca ficar preso em cima da sidebar. Sem grid, ou com ela ainda sem layout
+// (largura 0, ao chegar de outra página), cai para os limites da viewport.
 function gridBounds() {
-  const grid = document.querySelector(VIDEO_GRID_CONTAINER);
-  return grid ? grid.getBoundingClientRect() : null;
+  const bounds = document.querySelector(VIDEO_GRID_CONTAINER)?.getBoundingClientRect();
+  return bounds?.width ? bounds : null;
+}
+
+// Volta a alinhar o botão quando a grid ganha layout ou muda de largura (chegar de
+// outra página, abrir/fechar a sidebar, redimensionar a janela).
+function watchGridWidth(realign) {
+  let lastWidth = 0;
+  const resizeObserver = new ResizeObserver(([entry]) => {
+    const { width } = entry.contentRect;
+    if (!width || width === lastWidth) return; // a altura muda sempre que carregam vídeos
+    lastWidth = width;
+    realign();
+  });
+  const findGrid = setInterval(() => {
+    const grid = document.querySelector(VIDEO_GRID_CONTAINER);
+    if (!grid) return;
+    clearInterval(findGrid);
+    resizeObserver.observe(grid);
+  }, GRID_POLL_MS);
+
+  return () => {
+    clearInterval(findGrid);
+    resizeObserver.disconnect();
+  };
 }
 
 // Distância em px a partir da esquerda da viewport para encostar um elemento
@@ -314,15 +339,26 @@ export function injectFilterButton() {
   document.body.appendChild(host);
 
   // Só dá para medir larguras (offsetWidth) depois de o host estar no DOM.
-  applyPosition(wrapper, 'right', computeTopOffset());
-  makeDraggable(wrapper, panelWrapper, panelOpenState, (position) => {
-    setButtonPosition(position);
+  let position = null; // null = nunca foi arrastado, usa a posição por defeito
+  const realign = () => {
+    if (wrapper.classList.contains('dragging')) return;
+    const top = position ? clampTop(position.top, wrapper.offsetHeight) : computeTopOffset();
+    applyPosition(wrapper, position?.side ?? 'right', top);
+    if (panelOpenState.open) positionPanel(wrapper, panelWrapper, currentSide(wrapper));
+  };
+
+  realign();
+  makeDraggable(wrapper, panelWrapper, panelOpenState, (dropped) => {
+    position = dropped;
+    setButtonPosition(dropped);
   });
+  cleanupGridWidth = watchGridWidth(realign);
   cleanupHoverZone = attachHoverZone(wrapper);
 
   getButtonPosition().then((saved) => {
     if (!saved || !host) return;
-    applyPosition(wrapper, saved.side, clampTop(saved.top, wrapper.offsetHeight));
+    position = saved;
+    realign();
   });
 }
 
@@ -331,4 +367,6 @@ export function removeFilterButton() {
   host = null;
   cleanupHoverZone?.();
   cleanupHoverZone = null;
+  cleanupGridWidth?.();
+  cleanupGridWidth = null;
 }

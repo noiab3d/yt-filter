@@ -20,6 +20,7 @@ them.
 - **Hide Shorts** — removes the Shorts shelf entirely.
 - **Hide Mixes and playlists**.
 - **Hide live streams.**
+- **Hide Playables** — the games shelf.
 - All filters are combinable, and off by default — the extension never
   hides anything until you turn something on.
 - A floating "Filters" button sits on top of the page, with the full filter

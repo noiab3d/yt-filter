@@ -36,6 +36,7 @@ export const strings = {
       title: 'Outros',
       hideCollections: 'Esconder Mixes e playlists',
       hideLive: 'Esconder lives',
+      hideGames: 'Esconder jogos',
     },
   },
   calendar: {
