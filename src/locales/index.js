@@ -1,15 +1,12 @@
-import { strings as pt } from './pt.js';
+import { getPageLanguage } from '../shared/pageLanguage.js';
+import { strings as de } from './de.js';
 import { strings as en } from './en.js';
+import { strings as ja } from './ja.js';
+import { strings as pt } from './pt.js';
+import { strings as ru } from './ru.js';
 
-const LOCALES = { pt, en };
-const DEFAULT_LOCALE = 'en';
+const LOCALES = { de, en, ja, pt, ru };
 
-// Deteção automática via navigator.language, sem seletor manual na UI
-// (decisão confirmada com o David, 2026-07-11). Se o idioma do browser não
-// tiver tradução, cai para inglês.
-function detectLocale() {
-  const lang = navigator.language?.slice(0, 2).toLowerCase();
-  return lang in LOCALES ? lang : DEFAULT_LOCALE;
-}
-
-export const strings = LOCALES[detectLocale()];
+// O painel segue a língua do YouTube, sem seletor manual. Sem tradução, cai para inglês —
+// os filtros funcionam na mesma em qualquer língua (ver content/localeParsing.js).
+export const strings = LOCALES[getPageLanguage().slice(0, 2).toLowerCase()] ?? en;

@@ -1,6 +1,6 @@
 {
   "name": "yt-filter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Extensão de browser que filtra a homepage de recomendações do YouTube (idade, duração, views, Shorts).",
   "license": "MIT",
   "private": true,

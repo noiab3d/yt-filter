@@ -11,8 +11,7 @@ async function buildTarget(target) {
 
   cpSync(`manifest.${target}.json`, `${outdir}/manifest.json`);
   cpSync('icons', `${outdir}/icons`, { recursive: true });
-  // Só o manifest do Chrome usa _locales: a descrição é o resumo na Chrome Web Store.
-  if (target === 'chrome') cpSync('_locales', `${outdir}/_locales`, { recursive: true });
+  cpSync('_locales', `${outdir}/_locales`, { recursive: true });
 
   const buildOptions = {
     entryPoints: [

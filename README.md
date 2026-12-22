@@ -28,6 +28,22 @@ them.
   move the mouse close) and drop it anywhere; it snaps to whichever side of
   the video grid is closer.
 
+## Languages
+
+The extension follows the language YouTube is displayed in, automatically.
+
+- **Filter panel**: English, Portuguese, Russian, Japanese and German. Any
+  other language gets the English panel.
+- **Filters**: duration, Shorts, Mixes/playlists, live streams and Playables
+  work in every language. Video age and views need to read the text on the
+  page, which works in most of YouTube's languages. Chrome ships language
+  data for fewer languages than Firefox, so a few (Icelandic or Georgian,
+  for example) only work in Firefox. When a text can't be read, the video
+  simply stays visible.
+
+Corrections from native speakers are very welcome — the texts are in
+`src/locales/`.
+
 ## Known issues
 
 - **Gaps in the grid after filtering**: when a lot of videos get hidden,

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "YT Filter",
-  "version": "0.2.0",
-  "description": "Filtra a homepage de recomendações do YouTube por idade, duração, views e Shorts.",
+  "version": "0.3.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
   "browser_specific_settings": {
     "gecko": {
       "id": "yt-filter@david",
