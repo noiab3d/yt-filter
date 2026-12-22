@@ -1,5 +1,5 @@
 // Tradução inglesa da UI — mesmo shape exato de pt.js, ver src/locales/index.js
-// para a deteção automática de idioma (navigator.language).
+// para a deteção automática de idioma (língua da página do YouTube).
 export const strings = {
   panel: {
     resetAll: 'Disable all filters',

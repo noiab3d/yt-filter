@@ -13,6 +13,8 @@ import {
   LIVE_BADGE,
   GAME_CARD,
 } from './selectors.js';
+import { parseAge, parseCount } from './localeParsing.js';
+import { getPageLanguage } from '../shared/pageLanguage.js';
 
 function warn(message, el) {
   console.warn(`[yt-filter] ${message}`, el);
@@ -51,76 +53,42 @@ export function getDurationSeconds(videoEl) {
   return parseDurationText(badge.textContent);
 }
 
-// Formatos: "608 mil visualizações", "1,7 milhões de visualizações", "1.4K views",
-// "7 million views", "4.1bn". Quando o valor é 1, o YouTube omite o número no aria-label
-// ("milhão de visualizações"). A ordem conta: os mais longos primeiro ("mil milhões"
-// antes de "mil", "mil" antes de "mi", "mi" antes de "m").
-const VIEWS_MULTIPLIERS = [
-  [/^(mil milhões|mil m|mm|bilh(ão|ões)|bi|billion|bn|b)\b/, 1_000_000_000],
-  [/^(mil|thousand|k)\b/, 1_000],
-  [/^(milh(ão|ões)|million|mi|m)(?!\p{L})/u, 1_000_000],
-];
-
-export function parseViewsText(text) {
-  const normalized = text.replace(/\s+/g, ' ').trim().toLowerCase();
-  const number = normalized.match(/^\d+(?:[.,]\d+)?/)?.[0];
-  const rest = normalized.slice(number?.length ?? 0).trim();
-  const factor = VIEWS_MULTIPLIERS.find(([pattern]) => pattern.test(rest))?.[1];
-  if (!number) return /^mil/.test(rest) && factor ? factor : null;
-  return Math.round(parseFloat(number.replace(',', '.')) * (factor ?? 1));
-}
-
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-// Por extenso e abreviado, PT e EN ("19 hours", "19h", "2 sem.", "3mo"). Mês e ano são
-// aproximados — o YouTube não dá granularidade exata.
-const UNITS = [
-  [/^(segundos?|seg|seconds?|sec|s)$/, SECOND],
-  [/^(minutos?|minutes?|min|m)$/, MINUTE],
-  [/^(horas?|hours?|hr|h)$/, HOUR],
-  [/^(dias?|days?|d)$/, DAY],
-  [/^(semanas?|sem|weeks?|wk|w)$/, 7 * DAY],
-  [/^(m[êe]s(es)?|months?|mo)$/, 30 * DAY],
-  [/^(anos?|years?|yr|y)$/, 365 * DAY],
-];
-
-// PT "há N unidade", EN "N unit ago". Não ancorados ao início: lives já terminadas têm um
-// prefixo ("Transmitido há 1 mês" / "Streamed 1 month ago"). Tentam-se sempre os dois —
-// quem decide é o texto da página, não o idioma da extensão.
-const RELATIVE_DATE_REGEXES = [/\bhá\s+(\d+)\s*(\p{L}+)/u, /(\d+)\s*(\p{L}+)\.?\s+ago\b/u];
-
-export function parseRelativeDateText(text, now = new Date()) {
-  const normalized = text.trim().toLowerCase();
-  for (const regex of RELATIVE_DATE_REGEXES) {
-    const match = normalized.match(regex);
-    const unit = match && UNITS.find(([pattern]) => pattern.test(match[2]));
-    if (unit) return new Date(now.getTime() - Number(match[1]) * unit[1]);
-  }
-  return null;
-}
-
 // Textos da linha de views/idade, ou null se o cartão não a tiver (anúncio, etc.). Há dois
 // layouts em circulação: o antigo tem o canal noutra linha ("7M views • 19 hours ago"); o
-// novo põe tudo na mesma ("Canal 7M 19h ago") e guarda o texto por extenso no aria-label,
-// que é por isso preferido. O nome do canal (um link) fica de fora — pode ter números.
+// novo põe tudo na mesma ("Canal 7M 19h ago") e guarda o texto por extenso no aria-label.
+// O nome do canal (um link) fica de fora — pode ter números.
 function getMetadataTexts(videoEl) {
   for (const row of videoEl.querySelectorAll(VIDEO_METADATA_ROW)) {
     if (!row.querySelector(VIDEO_METADATA_DELIMITER)) continue;
-    return [...row.querySelectorAll(VIDEO_METADATA_TEXT)]
-      .filter((el) => !el.querySelector('a'))
-      .map((el) => (el.getAttribute('aria-label') || el.textContent).trim());
+    return [...row.querySelectorAll(VIDEO_METADATA_TEXT)].filter((el) => !el.querySelector('a')).map(getTexts);
   }
   return null;
 }
 
+function getTexts(el) {
+  return { label: el.getAttribute('aria-label'), visible: el.textContent };
+}
+
+// Para a idade serve melhor o aria-label (por extenso). Para as views, o texto visível: o
+// aria-label às vezes omite o número ("milhão de visualizações"). No layout novo o visível
+// é só o número e o multiplicador ("1 M"), por isso pode ser lido sem tolerância.
+function readAge({ label, visible }, lang) {
+  return (label && parseAge(label, lang)) ?? parseAge(visible, lang);
+}
+
+function readViews({ label, visible }, lang) {
+  return parseCount(visible, lang, { strict: Boolean(label) });
+}
+
 // As views são o texto imediatamente antes da idade, em ambos os layouts.
-export function parseMetadataTexts(texts, now = new Date()) {
+export function parseMetadataTexts(texts, lang, now = new Date()) {
   for (let i = texts.length - 1; i >= 0; i -= 1) {
-    const publishedAt = parseRelativeDateText(texts[i], now);
-    if (publishedAt) return { publishedAt, views: i > 0 ? parseViewsText(texts[i - 1]) : null };
+    const age = readAge(texts[i], lang);
+    if (age == null) continue;
+    return {
+      publishedAt: new Date(now.getTime() - age),
+      views: i > 0 ? readViews(texts[i - 1], lang) : null,
+    };
   }
   return { publishedAt: null, views: null };
 }
@@ -139,7 +107,7 @@ function extractShortData(videoEl) {
   const title = titleEl ? (titleEl.getAttribute('title')?.trim() ?? titleEl.textContent.trim()) : null;
 
   const viewsEl = videoEl.querySelector(SHORTS_VIEWS_TEXT);
-  const views = viewsEl ? parseViewsText(viewsEl.textContent) : null;
+  const views = viewsEl ? readViews(getTexts(viewsEl), getPageLanguage()) : null;
 
   return {
     id,
@@ -229,7 +197,7 @@ export function extractVideoData(videoEl) {
     id: getVideoId(videoEl),
     title: getTitle(videoEl),
     durationSeconds: getDurationSeconds(videoEl),
-    ...parseMetadataTexts(metadataTexts),
+    ...parseMetadataTexts(metadataTexts, getPageLanguage()),
     isShort: false,
     isCollection: false,
     isLive: false,
