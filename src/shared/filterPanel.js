@@ -94,6 +94,10 @@ function buildTemplate(t) {
         createElement('input', { type: 'checkbox', 'data-field': 'hideLive.enabled' }),
         createElement('span', {}, [t.panel.other.hideLive]),
       ]),
+      createElement('label', { class: 'ytf-toggle-row' }, [
+        createElement('input', { type: 'checkbox', 'data-field': 'hideGames.enabled' }),
+        createElement('span', {}, [t.panel.other.hideGames]),
+      ]),
     ]),
   ]);
 
@@ -120,6 +124,7 @@ function countActiveFilters(filters) {
     filters.hideShorts.enabled,
     filters.hideCollections.enabled,
     filters.hideLive.enabled,
+    filters.hideGames.enabled,
   ].filter(Boolean).length;
 }
 

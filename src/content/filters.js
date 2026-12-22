@@ -74,6 +74,11 @@ function passesLiveFilter(videoData, hideLiveFilter) {
   return !videoData.isLive;
 }
 
+function passesGamesFilter(videoData, hideGamesFilter) {
+  if (!hideGamesFilter?.enabled) return true;
+  return !videoData.isGame;
+}
+
 export function shouldHide(videoData, activeFilters) {
   if (!activeFilters) return false;
 
@@ -83,7 +88,8 @@ export function shouldHide(videoData, activeFilters) {
     passesViewsFilter(videoData, activeFilters.views) &&
     passesShortsFilter(videoData, activeFilters.hideShorts) &&
     passesCollectionsFilter(videoData, activeFilters.hideCollections) &&
-    passesLiveFilter(videoData, activeFilters.hideLive);
+    passesLiveFilter(videoData, activeFilters.hideLive) &&
+    passesGamesFilter(videoData, activeFilters.hideGames);
 
   return !passesAllFilters;
 }

@@ -30,4 +30,7 @@ export const DEFAULT_FILTERS = {
   hideLive: {
     enabled: false,
   },
+  hideGames: {
+    enabled: false, // Playables / Sala de jogos
+  },
 };

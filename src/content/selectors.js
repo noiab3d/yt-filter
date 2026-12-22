@@ -2,8 +2,10 @@
 // Confirmados a partir de HTML real da homepage (ytd-rich-item-renderer.html, 2026-07-11).
 // Nenhum outro ficheiro deve ter seletores hardcoded.
 
-// Confirmado diretamente numa captura completa da homepage (2026-07-11).
-export const VIDEO_GRID_CONTAINER = 'ytd-rich-grid-renderer';
+// Tem de ser a grid da homepage, não uma qualquer: ao navegar dentro do site, o YouTube
+// mantém no DOM (escondida) a página anterior, e páginas como a de um canal também têm
+// uma ytd-rich-grid-renderer. Confirmado ao ir de /@canal/videos para a homepage (2026-12-22).
+export const VIDEO_GRID_CONTAINER = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer';
 
 export const VIDEO_ITEM = 'ytd-rich-item-renderer';
 
@@ -25,7 +27,7 @@ export const VIDEO_METADATA_DELIMITER = 'span.ytContentMetadataViewModelDelimite
 // Confirmado com HTML real de uma prateleira de Shorts (2026-07-11). Os Shorts usam um
 // componente completamente diferente do vídeo normal (ytm-shorts-lockup-view-model),
 // sem badge de duração nem linha de idade — só título, link /shorts/ID e views.
-export const SHORTS_SHELF = 'ytd-rich-shelf-renderer';
+export const SHELF = 'ytd-rich-shelf-renderer';
 export const SHORTS_LOCKUP = 'ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2';
 export const SHORTS_LINK =
   'a.shortsLockupViewModelHostOutsideMetadataEndpoint, a.shortsLockupViewModelHostEndpoint';
@@ -41,6 +43,10 @@ export const COLLECTION_THUMBNAIL = 'yt-collection-thumbnail-view-model';
 // (ytBadgeShapeThumbnailLive), distinta do badge de duração normal
 // (ytBadgeShapeThumbnailDefault), por isso não precisamos de comparar o texto "AO VIVO".
 export const LIVE_BADGE = 'badge-shape.ytBadgeShapeThumbnailLive';
+
+// Jogos ("Playables" / "Sala de jogos"). Componente confirmado com HTML real de
+// youtube.com/playables (2026-12-22).
+export const GAME_CARD = 'ytd-mini-game-card-view-model';
 
 // Confirmado numa captura completa da homepage (2026-07-11) — usado para ancorar o
 // botão de filtros injetado na página (Sessão 5). Se não for encontrado, o botão
