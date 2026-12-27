@@ -1,6 +1,6 @@
 # YT Filter
 
-Browser extension (Firefox, with Chrome support) that filters the YouTube
+Browser extension for Firefox and Chrome that filters the YouTube
 homepage recommendations feed — hides videos that don't match the criteria
 you choose (age, duration, views, Shorts, Mixes/playlists, live streams),
 directly in the browser, without interfering with YouTube's recommendation
@@ -61,8 +61,19 @@ for full details.
 
 ## Installation
 
-The extension is published on [addons.mozilla.org]( https://addons.mozilla.org/addon/yt-filter/) only, for now.
-It will be available on Chrome Web Store soon.
+- **Firefox**: [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/yt-filter/)
+- **Chrome**: [Chrome Web Store](https://chromewebstore.google.com/detail/yt-filter/cdekommcgfhbfdhgaelnpfdgfpcmojbi)
+
+## Building from source
+
+Requires Node.js 18 or later and npm.
+
+```bash
+npm ci
+npm run build
+```
+
+The unpacked extensions are written to `dist/firefox` and `dist/chrome`.
 
 ## Contributing
 
